@@ -5,7 +5,7 @@ TARGET = ./build/ddbs
 LDLIBS = -lmariadb
 
 all:
-	$(CXX) $(CXXFLAGS) $(SOURCE) -o $(TARGET) $(LDLIBS)
+	mkdir -p build && $(CXX) $(CXXFLAGS) $(SOURCE) -o $(TARGET) $(LDLIBS)
 
 clean:
 	rm -f $(TARGET)
