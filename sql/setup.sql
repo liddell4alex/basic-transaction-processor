@@ -8,6 +8,7 @@
 -- sudo firewall-cmd --reload
 
 
+
 -- Sucursal morelia
 CREATE DATABASE IF NOT EXISTS morelia_store;
 
@@ -37,6 +38,8 @@ CREATE TABLE IF NOT EXISTS morelia_store.store(
     host        VARCHAR(15),
     db_name  VARCHAR(100) UNIQUE
 );
+
+
 
 -- Sucursal uruapan
 -- CREATE DATABASE IF NOT EXISTS uruapan_store;
@@ -69,6 +72,7 @@ CREATE TABLE IF NOT EXISTS morelia_store.store(
 -- );
 
 
+
 -- Sucursal patzcuaro
 -- CREATE DATABASE IF NOT EXISTS patzcuaro_store;
 -- 
@@ -98,6 +102,7 @@ CREATE TABLE IF NOT EXISTS morelia_store.store(
 --     host        VARCHAR(15),
 --     db_name  VARCHAR(100) UNIQUE
 -- );
+
 
 
 -- Sucursal cuitzeo_store

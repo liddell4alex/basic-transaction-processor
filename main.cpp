@@ -12,7 +12,7 @@ void clearScreen() {
 // ddbs <actualHost> <actualDbName> <mainStoreHost> <mainStoreDbName>
 int main(int argn, char* args[])
 {    
-    if(argn < 6) {
+    if(argn < 5) {
         fprintf(stderr, "Error: Faltan argumentos.\n");
         fprintf(stdout, "Uso: ddbs <actualHost> <actualDbName> <mainStoreHost> <mainStoreDbName>\n");
         return 1;
