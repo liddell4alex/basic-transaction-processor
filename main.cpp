@@ -37,6 +37,10 @@ int main(int argn, char* args[])
     actualStore.db     = actualDatabase;
     MYSQL *conn        = initConnection(actualStore);
 
+    if(conn == NULL) {
+        return 1;
+    }
+
     while(1) {
         clearScreen();
         fprintf(stdout, "Bienvenido a la tienda %s\n\n", actualDatabase);
