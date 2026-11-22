@@ -234,11 +234,11 @@ int main(int argn, char* args[])
                 clearScreen();
                 fprintf(stdout, "AGREGANDO NUEVA TIENDA A LA RED\n\n");
                 
-                char host[15];
+                char host[17];
                 char db[100];
                 
                 fprintf(stdout, "IP de conexión a la base de datos: "); fflush(stdout);
-                fgets(host, 15, stdin);
+                fgets(host, 17, stdin);
                 host[strcspn(host, "\n")] = '\0';
                 
                 fprintf(stdout, "Nombre de la base de datos (sin espacios): "); fflush(stdout);
