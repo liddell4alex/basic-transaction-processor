@@ -1,12 +1,19 @@
 #include "ddbs.h"
 
+// Muestra un mensaje y espera UN enter (o el fin de la entrada)
+void pauseEnter(const char *msg) {
+    fprintf(stdout, "%s", msg);
+    fflush(stdout);
+
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF);
+}
+
 void finish_with_message(const char *msg) {
     fprintf(stdout, "\n");
     fprintf(stdout, "%s\n", msg);
     
-    fprintf(stdout, "Presiona enter para volver...");
-    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-    getchar();
+    pauseEnter();
 }
 
 void finish_with_error(MYSQL *conn) {

@@ -25,6 +25,8 @@ typedef struct Client {
 void finish_with_message(const char *msg);  // Para mostrar mensajes
 void finish_with_error(MYSQL *conn);    // Para mostrar mensajes de error
 
+void pauseEnter(const char *msg = "Presiona enter para volver...");
+
 int execParams(MYSQL *conn, const char *sql, const char **params, int n, std::string &err);
 
 // Para recuperar filas

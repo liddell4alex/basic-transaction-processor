@@ -1,6 +1,7 @@
 #include "ddbs.h"
 
 #include <vector>
+#include <cstdlib>
 #include <string>
 #include <cstring>
 
@@ -61,9 +62,16 @@ int main(int argn, char* args[])
         fprintf(stdout, ">>> ");
         fflush(stdout);
 
-        int op;
-        fscanf(stdin, "%d", &op);
-        getchar();
+        char line[32];
+        if(fgets(line, sizeof(line), stdin) == NULL) {  // la entrada se cerró (EOF)
+            mysql_close(conn);
+            return 0;
+        }
+
+        char *end;
+        long op = strtol(line, &end, 10);
+        
+        if(end == line) op = -1;    // No se escribió un num
 
         switch(op) {
             case 0: {
@@ -444,8 +452,7 @@ int main(int argn, char* args[])
 
             default: {
                 clearScreen();
-                fprintf(stdout, "Error");
-                getchar();
+                pauseEnter("Opcion no valida. Presiona enter para volver...");
                 
                 break;
             }
