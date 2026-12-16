@@ -710,7 +710,7 @@ void listRows(MYSQL *conn, const char* table) {
         return;
     }
 
-    std::string selectSql = "SELECT * FROM " + quoteIdent(table) + " LIMIT 100";
+    std::string selectSql = "SELECT * FROM " + quoteIdent(table);
 
     for(size_t s = 0; s < stores.size(); s++) {
         fprintf(stdout, "\n---- TIENDA: %s ----\n", stores[s][2]);
