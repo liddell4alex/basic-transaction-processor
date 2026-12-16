@@ -1,7 +1,7 @@
 -- Crear usuario en cada nodo (uso % porque es prototipo no para producción)
 
 -- CREATE USER 'ddbs'@'%' IDENTIFIED BY '';
--- GRANT SELECT, INSERT, UPDATE, CREATE ON 'db'.* TO 'ddbs'@'%';
+-- GRANT SELECT, INSERT, UPDATE, CREATE, DELETE, DROP ON 'db'.* TO 'ddbs'@'%';
 
 -- Abrir puerto 3306 (con firewalld)
 -- sudo firewall-cmd --permanent --add-port=3306/tcp

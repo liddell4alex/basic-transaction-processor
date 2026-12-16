@@ -369,15 +369,25 @@ void updateClient(Client *c, MYSQL *conn) {
 
     // RFC del cliente a bloquear
     const char *lockParams[] = { c->client[4] }; // [4] porque en la tabla client, el RFC es el quinto campo (índice 4)
+    char **locked = NULL;
 
     // Bloquea el registro del cliente para evitar que otros procesos lo modifiquen mientras se actualiza
-    if(execParams(conn, "SELECT * FROM client \
+    if(queryRow(conn, "SELECT rfc FROM client \
                         WHERE rfc = ? FOR UPDATE",
-                lockParams, 1, err) != 0) {
+                lockParams, 1, 1, &locked, err) != 0) {
         mysql_query(conn, "ROLLBACK");
         finish_with_message(err.c_str());
         return;
     }
+
+    // El cliente no existe
+    if(locked == NULL) {
+        mysql_query(conn, "ROLLBACK");
+        finish_with_message("El cliente no existe en esta tienda.");
+        return;
+    }
+
+    freeRow(locked, 1);
 
     // Parámetros para la inserción del cliente
     const char *clientParams[] = {
@@ -455,7 +465,7 @@ Client *getClient(char *rfc, MYSQL *conn) {
         freeRow(rowClient, 5);
         freeRow(rowAddr, 6);
 
-        fprintf(stdout, "\nEl cliente no existe...\n");
+        fprintf(stdout, "\nEl cliente no existe en esta tienda...\n");
         fprintf(stdout, "Presiona enter para volver...");
     
         int ch; while ((ch = getchar()) != '\n' && ch != EOF);
