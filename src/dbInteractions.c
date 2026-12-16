@@ -3,18 +3,6 @@
 #include <cstring>
 #include <vector>
 
-char **copyRow(MYSQL_ROW row, int fields) {
-    char **copy = new char*[fields];
-
-    for(int i = 0; i < fields; i++) {
-        const char *value = row[i] ? row[i] : "";
-        copy[i] = new char[strlen(value) + 1];
-        strcpy(copy[i], value);
-    }
-
-    return copy;
-}
-
 static MYSQL_STMT *runStmt(MYSQL *conn, const char *sql, const char **params, int n, std::string &err) {
     MYSQL_STMT *stmt = mysql_stmt_init(conn);   // Inizializar statement
 
@@ -393,10 +381,10 @@ void updateClient(Client *c, MYSQL *conn) {
 
     // Parámetros para la inserción del cliente
     const char *clientParams[] = {
-        c->client[0], // name
-        c->client[1], // flname
-        c->client[2], // mlname
-        c->client[3]  // rfc
+        c->client[1], // name
+        c->client[2], // flname
+        c->client[3], // mlname
+        c->client[4]  // rfc
     };
 
     // Ejecuta la actualización del cliente en la tabla client, si falla hace rollback y muestra el error
@@ -410,11 +398,11 @@ void updateClient(Client *c, MYSQL *conn) {
     
     // Parámetros para la inserción de la dirección
     const char *addrParams[] = {
-        c->addr[0], // street
-        c->addr[1], // house_num
-        c->addr[2], // state
-        c->addr[3], // postal_code
-        c->client[3]  // rfc
+        c->addr[1], // street
+        c->addr[2], // house_num
+        c->addr[3], // state
+        c->addr[4], // postal_code
+        c->client[4]  // rfc
     };
 
     // Ejecuta la actualización de la dirección en la tabla address, si falla hace rollback y muestra el error

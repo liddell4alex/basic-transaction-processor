@@ -311,12 +311,12 @@ int main(int argn, char* args[])
 
                 fprintf(stdout, "\nIntroduzca los datos del nuevo registro\n");
 
-                //
+                
                 for(size_t i = 0; i < cols.size(); i++) {
                     bool nullable = strcmp(cols[i][1], "YES") == 0; // Si puede ser nulo
                     char line[500];
 
-                    fprintf(stdout, "%s (%s)%s", cols[i][0], cols[i][2], nullable ? " [vacío = NULL]" : ""); fflush(stdout);
+                    fprintf(stdout, "%s (%s)%s: ", cols[i][0], cols[i][2], nullable ? " [vacío = NULL]" : ""); fflush(stdout);
                     fgets(line, sizeof(line), stdin);
                     line[strcspn(line, "\n")] = '\0';
 
@@ -327,8 +327,12 @@ int main(int argn, char* args[])
 
                 std::vector<const char *> values;
 
-                // Limpio las columnas
                 for(size_t i = 0; i < texts.size(); i++) {
+                    values.push_back(isNull[i] ? NULL : texts[i].c_str());
+                }
+
+                // Limpio las columnas
+                for(size_t i = 0; i < cols.size(); i++) {
                     freeRow(cols[i], 3);
                 }
 
