@@ -440,7 +440,7 @@ int main(int argn, char* args[])
 
             default: {
                 clearScreen();
-                pauseEnter("Opcion no valida. Presiona enter para volver...")
+                pauseEnter("Opcion no valida. Presiona enter para volver...");
                 
                 break;
             }
