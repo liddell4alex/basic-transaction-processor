@@ -229,13 +229,14 @@ int main(int argn, char* args[])
                 clearScreen(); 
                 fprintf(stdout, "BUSCAR CLIENTES\n\n");
 
-                char yn;
-                fprintf(stdout, "Mostrar todos los clientes y/n: ");
-                fscanf(stdin, "%c", &yn); getchar();
+                char yn[8];
+                fprintf(stdout, "Mostrar todos los clientes y/n: "); fflush(stdout);
 
-                if(yn == 'y' || yn == '\n') {
+                if(fgets(yn, sizeof(yn), stdin) == NULL) break;
+
+                if(yn[0] == 'y' || yn[0] == '\n') {
                     showAllClients(conn);
-                } else if(yn == 'n') {
+                } else if(yn[0] == 'n') {
                     searchClient(conn);
                 } 
                     
