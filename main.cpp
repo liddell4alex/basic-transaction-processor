@@ -40,8 +40,7 @@ int main(int argn, char* args[])
 
     // Antes de mostrar el menu, terminar las transacciones que hayan quedado a medias
     if(recoverTransactions(conn) > 0) {
-        fprintf(stdout, "\nPresiona enter para continuar...");
-        int ch; while ((ch = getchar()) != '\n' && ch != EOF);
+        pauseEnter("\nPresiona enter para continuar...");
     }
 
     while(1) {
@@ -267,10 +266,8 @@ int main(int argn, char* args[])
                 
                 if(tname[0] != '\0') {
                     fprintf(stdout, "\nNueva tabla creada correctamente\n");
-                    fprintf(stdout, "Presiona enter para volver...");
-
-                    int ch; while((ch = getchar()) != '\n' && ch != EOF);
-                    getchar();
+                    
+                    pauseEnter("\nPresiona enter para volver...\n");
                 }
                 
                 break;
@@ -359,10 +356,8 @@ int main(int argn, char* args[])
                 }
 
                 fprintf(stdout, "\nRegistro agregado correctamente a %s\n", tname);
-                fprintf(stdout, "Presiona enter para volver...");
 
-                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-                getchar();
+                pauseEnter("\nPresiona enter para volver...");
                 break;
             }
 
@@ -380,9 +375,7 @@ int main(int argn, char* args[])
 
                 listRows(conn, tname);
 
-                fprintf(stdout, "\nPresiona enter para volver...");
-                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-                getchar();
+                pauseEnter("\nPresiona enter para volver...");
 
                 break;
             }
@@ -424,10 +417,8 @@ int main(int argn, char* args[])
 
                 if(rc == 0) {
                     fprintf(stdout, "\nCliente %s transferido de %s a %s correctamente\n", trfc, actualDatabase, dest);
-                    fprintf(stdout, "Presiona enter para volver...");
 
-                    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-                    getchar();
+                    pauseEnter("\nPresiona enter para volver...\n");
                 } else if(rc == 1) {
                     finish_with_message(("Transferencia cancelada, no se modificó nada: " + err).c_str());
                 } else {
@@ -443,16 +434,13 @@ int main(int argn, char* args[])
 
                 listTables(conn);
 
-                fprintf(stdout, "Presiona enter para volver...");
-    
-                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-                getchar();
+                pauseEnter("\nPresiona enter para volver...\n");
                 break;
             }
 
             default: {
                 clearScreen();
-                pauseEnter("Opcion no valida. Presiona enter para volver...");
+                pauseEnter("Opcion no valida. Presiona enter para volver...")
                 
                 break;
             }

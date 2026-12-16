@@ -189,10 +189,8 @@ void newStore(const char *host, const char *db, const char* mainStoreHost, const
     // Si row es NULL, significa que la base de datos no existe
     if(row == NULL) {   // No termino la conexión porque es la conexión a la tienda actual, y sigue en uso
         fprintf(stdout, "\nNO existe la base de datos de la tienda %s\n", db);
-        fprintf(stdout, "Presiona enter para volver...");
 
-        int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-        getchar();
+        pauseEnter("\nPresiona enter para volver...\n");
         return;
     }
 
@@ -223,10 +221,8 @@ void newStore(const char *host, const char *db, const char* mainStoreHost, const
         mysql_close(connAux); // Cerrar la conexión a la tienda principal
 
         fprintf(stdout, "\nLa tienda %s ya existe en la red\n", db);
-        fprintf(stdout, "Presiona enter para volver...");
 
-        int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-        getchar();
+        pauseEnter("\nPresiona enter para volver...\n");
         return;
     }
 
@@ -316,9 +312,7 @@ void newStore(const char *host, const char *db, const char* mainStoreHost, const
         fprintf(stdout, "AVISO: no se pudo actualizar el registro en %d tienda(s)\n", failed);
     }
 
-    fprintf(stdout, "Presiona enter para volver...");
-    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-    getchar();
+    pauseEnter("\nPresiona enter para volver...");
 }
 
 void newClient(Client *c, MYSQL *conn) {
@@ -387,11 +381,8 @@ void newClient(Client *c, MYSQL *conn) {
     }
 
     fprintf(stdout, "\nCliente %s %s %s agregado correctamente\n", c->client[0], c->client[1], c->client[2]);
-    fprintf(stdout, "Presiona enter para volver...");
 
-    // Espera a que el usuario presione enter antes de continuar
-    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-    getchar();
+    pauseEnter("\nPresiona enter para volver...\n");
 }
 
 
@@ -468,11 +459,8 @@ void updateClient(Client *c, MYSQL *conn) {
     }
     
     fprintf(stdout, "\nCliente %s %s %s actualizado correctamente\n", c->client[1], c->client[2], c->client[3]);
-    fprintf(stdout, "Presiona enter para volver...");
-
-    // Espera a que el usuario presione enter antes de continuar
-    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-    getchar();
+    
+    pauseEnter("\nPresiona enter para volver...\n");
 }
 
 // Función para obtener un cliente y su dirección a partir de su RFC
@@ -503,10 +491,8 @@ Client *getClient(char *rfc, MYSQL *conn) {
         freeRow(rowAddr, 6);
 
         fprintf(stdout, "\nEl cliente no existe en esta tienda...\n");
-        fprintf(stdout, "Presiona enter para volver...");
-    
-        int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-        getchar();
+
+        pauseEnter("\nPresiona enter para volver...");
         return NULL;
     }
 
@@ -871,10 +857,7 @@ static void listClients(MYSQL *conn, const char *name, const char *rfc) {
 void showAllClients(MYSQL *conn) {
     listClients(conn, "", ""); // Llamar a listClients con cadenas vacías para mostrar todos los clientes
 
-    // Espera a que el usuario presione enter antes de continuar
-    fprintf(stdout, "\nPresiona enter para volver...");
-    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-    getchar();
+    pauseEnter("\nPresiona enter para volver...");
 }
 
 void searchClient(MYSQL *conn) {
@@ -891,9 +874,7 @@ void searchClient(MYSQL *conn) {
 
     listClients(conn, name, rfc); // Llamar a listClients con los parámetros ingresados por el usuario
 
-    fprintf(stdout, "\nPresiona enter para volver...");
-    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-    getchar();
+    pauseEnter("\nPresiona enter para volver...");
 }
 
 int rfcExistsAnywhere(MYSQL *conn, const char *rfc, std::string &foundIn, std::string &err) {
