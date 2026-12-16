@@ -37,6 +37,12 @@ int main(int argn, char* args[])
         return 1;
     }
 
+    // Antes de mostrar el menu, terminar las transacciones que hayan quedado a medias
+    if(recoverTransactions(conn) > 0) {
+        fprintf(stdout, "\nPresiona enter para continuar...");
+        int ch; while ((ch = getchar()) != '\n' && ch != EOF);
+    }
+
     while(1) {
         clearScreen();
         fprintf(stdout, "Bienvenido a la tienda %s\n\n", actualDatabase);

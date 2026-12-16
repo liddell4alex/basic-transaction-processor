@@ -1,5 +1,9 @@
 #include "ddbs.h"
 
+#include <fstream>
+#include <sstream>
+#include <map>
+#include <set>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -278,4 +282,158 @@ int transferClient(MYSQL *conn, const char *fromDb, const char *toDb, const char
 
     logEvent("END", gtrid, "");
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Recuperacion al arrancar
+// ---------------------------------------------------------------------------
+
+// Lo que la bitacora dice de una transaccion.
+struct LogTx {
+    bool commit;   // se decidio confirmar
+    bool ended;    // ya termino por completo
+};
+
+// Lee la bitacora completa y devuelve, por cada gtrid, lo que se anoto.
+static std::map<std::string, LogTx> readLog() {
+    std::map<std::string, LogTx> txs;
+    std::ifstream f(logPath());
+    std::string line;
+
+    while(std::getline(f, line)) {
+        std::istringstream in(line);
+        std::string when, event, gtrid;
+
+        if(!(in >> when >> event >> gtrid)) {
+            continue;
+        }
+
+        LogTx &t = txs[gtrid];      // si no existe, se crea con los dos en false
+
+        if(event == "COMMIT") t.commit = true;
+        if(event == "END")    t.ended  = true;
+    }
+
+    return txs;
+}
+
+// Resuelve las transacciones que quedaron a medias por una caida. Para cada
+// rama que haya quedado PREPARADA en alguna tienda:
+//   - si la bitacora tiene COMMIT para su transaccion -> se confirma;
+//   - si no (sin decision, o ABORT)                    -> se deshace.
+// Devuelve cuantas cosas hubo que atender o avisar (0 = todo estaba limpio).
+int recoverTransactions(MYSQL *conn) {
+    std::map<std::string, LogTx> txs = readLog();
+    std::string err;
+    std::vector<char **> stores;
+
+    if(queryRows(conn, "SELECT host, db_name FROM store ORDER BY store_id",
+                    NULL, 0, 2, stores, err) != 0) {
+        fprintf(stdout, "RECUPERACION: no se pudo leer el registro de tiendas: %s\n", err.c_str());
+        return 1;
+    }
+
+    int committed = 0;
+    int rolledBack = 0;
+    bool allReachable = true;
+    std::set<std::string> failed;
+
+    for(size_t i = 0; i < stores.size(); i++) {
+        DBConfig node;
+        node.host   = stores[i][0];
+        node.user   = mainUser;
+        node.passwd = mainPasswd;
+        node.db     = stores[i][1];
+
+        MYSQL *connNode = initConnection(node);
+
+        if(connNode == NULL) {
+            allReachable = false;
+            continue;
+        }
+
+        if(mysql_query(connNode, "XA RECOVER") != 0) {
+            allReachable = false;
+            mysql_close(connNode);
+            continue;
+        }
+
+        // Primero se juntan las ramas pendientes y luego se resuelven, porque no
+        // se puede ejecutar otra sentencia mientras el resultado sigue abierto.
+        std::vector<std::pair<std::string, std::string> > branches;   // (gtrid, bqual)
+        MYSQL_RES *res = mysql_store_result(connNode);
+        MYSQL_ROW row;
+
+        while(res != NULL && (row = mysql_fetch_row(res))) {
+            unsigned long *len = mysql_fetch_lengths(res);
+            size_t glen = strtoul(row[1], NULL, 10);
+            size_t blen = strtoul(row[2], NULL, 10);
+            std::string data(row[3], len[3]);        // gtrid y bqual pegados
+
+            if(data.size() < glen + blen) {
+                continue;
+            }
+
+            std::string gtrid = data.substr(0, glen);
+            std::string bqual = data.substr(glen, blen);
+
+            // Solo ramas nuestras y de ESTA tienda (un servidor puede tener varias bases).
+            if(gtrid.compare(0, 5, "ddbs-") == 0 && bqual == stores[i][1]) {
+                branches.push_back(std::make_pair(gtrid, bqual));
+            }
+        }
+
+        if(res != NULL) {
+            mysql_free_result(res);
+        }
+
+        for(size_t k = 0; k < branches.size(); k++) {
+            const std::string &gtrid = branches[k].first;
+            const std::string &bqual = branches[k].second;
+
+            std::map<std::string, LogTx>::iterator it = txs.find(gtrid);
+            bool confirm = (it != txs.end() && it->second.commit);
+            std::string e;
+
+            if(confirm) {
+                if(xaCommit(connNode, gtrid, bqual, e) == 0) committed++;
+                else                                         failed.insert(gtrid);
+            } else {
+                if(xaRollback(connNode, gtrid, bqual, e) == 0) rolledBack++;
+                else                                           failed.insert(gtrid);
+            }
+        }
+
+        mysql_close(connNode);
+    }
+
+    for(size_t i = 0; i < stores.size(); i++) {
+        freeRow(stores[i], 2);
+    }
+
+    // Si se pudo revisar toda la red y nada fallo, las transacciones que la
+    // bitacora tenia sin terminar ya estan resueltas: se anota su END.
+    if(allReachable) {
+        for(std::map<std::string, LogTx>::iterator it = txs.begin(); it != txs.end(); ++it) {
+            if(!it->second.ended && failed.count(it->first) == 0) {
+                logEvent("END", it->first, "recuperado");
+            }
+        }
+    }
+
+    if(committed + rolledBack > 0) {
+        fprintf(stdout, "RECUPERACION: se confirmaron %d rama(s) y se deshicieron %d rama(s) que quedaron pendientes.\n",
+                committed, rolledBack);
+    }
+
+    if(!failed.empty()) {
+        fprintf(stdout, "AVISO: %d transaccion(es) no se pudieron resolver; se reintentara al siguiente arranque.\n",
+                (int) failed.size());
+    }
+
+    if(!allReachable) {
+        fprintf(stdout, "AVISO: alguna tienda no respondio; sus transacciones pendientes se revisaran al siguiente arranque.\n");
+    }
+
+    return committed + rolledBack + (int) failed.size() + (allReachable ? 0 : 1);
 }

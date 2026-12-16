@@ -65,4 +65,7 @@ int xaCommit(MYSQL *conn, const std::string &gtrid, const std::string &bqual, st
 int xaRollback(MYSQL *conn, const std::string &gtrid, const std::string &bqual, std::string &err);
 
 int transferClient(MYSQL *conn, const char *fromDb, const char *toDb, const char *rfc, std::string &err);
+
+int recoverTransactions(MYSQL *conn);
+
 #endif /* DDBS_H */
