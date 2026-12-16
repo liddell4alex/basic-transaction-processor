@@ -56,4 +56,12 @@ void showAllClients(MYSQL *conn);
 
 void searchClient(MYSQL *conn);
 
+// Para 2PC (XA)
+std::string newGtrid();
+int logEvent(const char *event, const std::string &gtrid, const std::string &detail);
+int xaStart(MYSQL *conn, const std::string &gtrid, const std::string &bqual, std::string &err);
+int xaPrepare(MYSQL *conn, const std::string &gtrid, const std::string &bqual, std::string &err);
+int xaCommit(MYSQL *conn, const std::string &gtrid, const std::string &bqual, std::string &err);
+int xaRollback(MYSQL *conn, const std::string &gtrid, const std::string &bqual, std::string &err);
+
 #endif /* DDBS_H */

@@ -196,7 +196,7 @@ int main(int argn, char* args[])
 
                 updateClient(c, conn);
                 
-				for(int i = 0; i < 4; i++) {
+				for(int i = 0; i < 5; i++) {
                     delete[] c->client[i];
                 }
                 for(int i = 0; i < 6; i++) {
