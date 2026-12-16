@@ -7,8 +7,9 @@
 #include <vector>
 #include <string>
 
-inline const char* mainUser = "ddbs";
-inline const char* mainPasswd = "";
+// Credenciales: se leen de variables de entorno (con valores por defecto)
+inline const char* mainUser   = getenv("DDBS_USER")     ? getenv("DDBS_USER")     : "ddbs";
+inline const char* mainPasswd = getenv("DDBS_PASSWORD") ? getenv("DDBS_PASSWORD") : "";
 
 typedef struct DBConfig {
     const char* host;
