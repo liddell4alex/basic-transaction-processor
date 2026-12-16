@@ -26,9 +26,7 @@ int main(int argn, char* args[])
     const char* mainStoreHost = args[3];
     const char* mainStoreDB  = args[4];
      
-    Client *c = new Client;
-    c->client = new char*[4];
-    c->addr = new char*[4];
+    Client *c = NULL;
 
     DBConfig actualStore;
     actualStore.host   = actualHost;
@@ -60,7 +58,15 @@ int main(int argn, char* args[])
         getchar();
 
         switch(op) {
+            case 0:
+                fprintf(stdout, "Bye :D\n");
+                mysql_close(conn);
+                return 0;
             case 1:
+                c = new Client;
+                c->client = new char*[4];
+                c->addr   = new char*[4];
+                
                 clearScreen();
                 fprintf(stdout, "NUEVO CLIENTE\n\n");
                 
@@ -116,6 +122,7 @@ int main(int argn, char* args[])
                 delete[] c->client;
                 delete[] c->addr;
                 delete c;
+                c = NULL;
 
                 break;
             
@@ -141,16 +148,19 @@ int main(int argn, char* args[])
                 fprintf(stdout, "\n\nINTRODUCE LOS DATOS ACTUALIZADOS\n"); 
                 fprintf(stdout, "\nIntroduzca el nombre del cliente -------\n");
                 fprintf(stdout, "Nombre: "); fflush(stdout);
+                delete[] c->client[1];  // Liberar memoria del nombre anterior
                 c->client[1] = new char[100];
                 fgets(c->client[1], 100, stdin);
                 c->client[1][strcspn(c->client[1], "\n")] = '\0';
                 
                 fprintf(stdout, "Apellido Paterno: "); fflush(stdout);
+                delete[] c->client[2];
                 c->client[2] = new char[50];
                 fgets(c->client[2], 50, stdin);
                 c->client[2][strcspn(c->client[2], "\n")] = '\0';
                 
                 fprintf(stdout, "Apellido Materno (si aplica): "); fflush(stdout);
+                delete[] c->client[3];
                 c->client[3] = new char[50];
                 fgets(c->client[3], 50, stdin);
                 c->client[3][strcspn(c->client[3], "\n")] = '\0';
@@ -158,34 +168,41 @@ int main(int argn, char* args[])
 
                 fprintf(stdout, "\nIntroduzca la dirección del cliente -------\n");
                 fprintf(stdout, "Calle: "); fflush(stdout);
+                delete[] c->addr[1];
                 c->addr[1] = new char[200];
                 fgets(c->addr[1], 200, stdin);
                 c->addr[1][strcspn(c->addr[1], "\n")] = '\0';
                 
                 fprintf(stdout, "Número: "); fflush(stdout);
+                delete[] c->addr[2];
                 c->addr[2] = new char[10];
                 fgets(c->addr[2], 10, stdin);
                 c->addr[2][strcspn(c->addr[2], "\n")] = '\0';
                 
                 fprintf(stdout, "Estado: "); fflush(stdout);
+                delete[] c->addr[3];
                 c->addr[3] = new char[200];
                 fgets(c->addr[3], 200, stdin);
                 c->addr[3][strcspn(c->addr[3], "\n")] = '\0';
                 
                 fprintf(stdout, "Código Postal: "); fflush(stdout);
-                c->addr[4] = new char[5];
-                fgets(c->addr[4], 5, stdin);
+                delete[] c->addr[4];
+                c->addr[4] = new char[7];
+                fgets(c->addr[4], 7, stdin);
                 c->addr[4][strcspn(c->addr[4], "\n")] = '\0';
 
                 updateClient(c, conn);
                 
 				for(int i = 0; i < 4; i++) {
                     delete[] c->client[i];
+                }
+                for(int i = 0; i < 6; i++) {
                     delete[] c->addr[i];
                 }
                 delete[] c->client;
                 delete[] c->addr;
                 delete c;
+                c = NULL;
  
                 break;
             
@@ -248,10 +265,6 @@ int main(int argn, char* args[])
                 newStore(host, db, mainStoreHost, mainStoreDB, conn);
                 
                 break;
-
-            case 0:
-                fprintf(stdout, "Bye :D\n");
-                return 0;
             
             default:
                 clearScreen();

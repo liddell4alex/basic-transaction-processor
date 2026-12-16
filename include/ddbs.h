@@ -1,8 +1,9 @@
 #ifndef DDBS_H
 #define DDBS_H
 
-#include <mysql.h>
+#include <mysql/mysql.h>
 #include <cstdio>
+#include <string>
 #include <cstdlib>
 
 inline const char* mainUser = "ddbs";
@@ -20,7 +21,13 @@ typedef struct Client {
     char **addr; 
 } Client;
 
-void finish_with_error(MYSQL *conn);
+void finish_with_message(const char *msg);  // Para mostrar mensajes
+void finish_with_error(MYSQL *conn);    // Para mostrar mensajes de error
+
+int execParams(MYSQL *conn, const char *sql, const char **params, int n, std::string &err);
+
+int queryRow(MYSQL *conn, const char *sql, const char **params, int n, int ncols, char ***row, std::string &err);
+void freeRow(char **row, int ncols);
 
 MYSQL *initConnection(const DBConfig &dbconfig);
 
