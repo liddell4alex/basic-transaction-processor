@@ -52,9 +52,15 @@ int insertRow(MYSQL *conn, const char *table, const std::vector<std::string> &na
 
 void listRows(MYSQL *conn, const char *table);
 
+int copyStructure(MYSQL *src, MYSQL *dst, std::string &err);
+
+void listTables(MYSQL *conn);
+
 void showAllClients(MYSQL *conn);
 
 void searchClient(MYSQL *conn);
+
+int rfcExistsAnywhere(MYSQL *conn, const char *rfc, std::string &foundIn, std::string &err);
 
 // Para 2PC (XA)
 std::string newGtrid();

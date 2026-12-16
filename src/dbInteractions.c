@@ -230,6 +230,28 @@ void newStore(const char *host, const char *db, const char* mainStoreHost, const
         return;
     }
 
+    // 3.5. Copiar la estructura de las tablas de usuario a la nueva tienda
+    DBConfig newNode;
+    newNode.host   = host;
+    newNode.user   = mainUser;
+    newNode.passwd = mainPasswd;
+    newNode.db     = db;
+    MYSQL *connNew = initConnection(newNode);
+
+    if(connNew == NULL) {
+        mysql_close(connAux);
+        return;
+    }
+
+    if(copyStructure(connAct, connNew, err) != 0) {
+        mysql_close(connNew);
+        mysql_close(connAux);
+        finish_with_message(err.c_str());
+        return;
+    }
+
+    mysql_close(connNew);
+
     // 4. Si la tienda no existe en la red, agregarla a la tabla store de la tienda principal
     const char *storeParams[] = { host, db }; // Parámetros para la inserción de la nueva tienda
 
@@ -301,6 +323,21 @@ void newStore(const char *host, const char *db, const char* mainStoreHost, const
 
 void newClient(Client *c, MYSQL *conn) {
     std::string err;    // Variable para almacenar errores
+    std::string foundIn;    // Cliente ya existe
+
+    // El RFC debe ser unico en toda la red: se revisa en todas las tiendas
+    int exists = rfcExistsAnywhere(conn, c->client[3], foundIn, err);
+
+    if(exists == 1) {
+        std::string msg = "Este RFC ya está registrado en la tienda " + foundIn + ".";
+        finish_with_message(msg.c_str());
+        return;
+    }
+
+    if(exists == 2) {
+        finish_with_message(err.c_str());
+        return;
+    }
 
     // Inicia una transacción para asegurar que ambas inserciones (cliente y dirección) se realicen juntas
     if(mysql_query(conn, "START TRANSACTION") != 0) {
@@ -857,4 +894,160 @@ void searchClient(MYSQL *conn) {
     fprintf(stdout, "\nPresiona enter para volver...");
     int ch; while ((ch = getchar()) != '\n' && ch != EOF);
     getchar();
+}
+
+int rfcExistsAnywhere(MYSQL *conn, const char *rfc, std::string &foundIn, std::string &err) {
+    std::vector<char **> stores;
+
+    if(queryRows(conn, "SELECT host, db_name FROM store", NULL, 0, 2, stores, err) != 0) {
+        return 2;
+    }
+
+    int result = 0;
+
+    for(size_t i = 0; i < stores.size() && result == 0; i++) {
+        DBConfig cfg;
+        cfg.host   = stores[i][0];
+        cfg.user   = mainUser;
+        cfg.passwd = mainPasswd;
+        cfg.db     = stores[i][1];
+
+        MYSQL *node = initConnection(cfg);
+
+        if(node == NULL) {
+            err = std::string("No se pudo verificar el RFC en la tienda ") + stores[i][1] + ".";
+            result = 2;
+        } else {
+            const char *params[1] = { rfc };
+            char **row = NULL;
+
+            if(queryRow(node, "SELECT rfc FROM client WHERE rfc = ?", params, 1, 1, &row, err) != 0) {
+                result = 2;
+            } else if(row != NULL) {
+                foundIn = stores[i][1];
+                freeRow(row, 1);
+                result = 1;
+            }
+
+            mysql_close(node);
+        }
+    }
+
+    for(size_t i = 0; i < stores.size(); i++) {
+        freeRow(stores[i], 2);
+    }
+
+    return result;
+}
+
+void listTables(MYSQL *conn) {
+    std::string err;
+    std::vector<char **> stores;
+
+    if(queryRows(conn, "SELECT host, db_name FROM store ORDER BY db_name", NULL, 0, 2, stores, err) != 0) {
+        finish_with_message(err.c_str());
+        return;
+    }
+
+    for(size_t i = 0; i < stores.size(); i++) {
+        DBConfig cfg;
+        cfg.host   = stores[i][0];
+        cfg.user   = mainUser;
+        cfg.passwd = mainPasswd;
+        cfg.db     = stores[i][1];
+
+        fprintf(stdout, "Tienda %s:\n", stores[i][1]);
+
+        MYSQL *node = initConnection(cfg);
+
+        if(node == NULL) {
+            fprintf(stdout, "  (no se pudo conectar)\n\n");
+            continue;
+        }
+
+        const char *params[] = { stores[i][1] };
+        std::vector<char **> tables;
+
+        if(queryRows(node,
+                    "SELECT table_name FROM information_schema.tables \
+                    WHERE table_schema = ? ORDER BY table_name",
+                    params, 1, 1, tables, err) != 0) {
+            fprintf(stdout, "  (error: %s)\n\n", err.c_str());
+        } else {
+            int shown = 0;
+
+            for(size_t k = 0; k < tables.size(); k++) {
+                if(!reservedTable(tables[k][0])) {
+                    fprintf(stdout, "  - %s\n", tables[k][0]);
+                    shown++;
+                }
+
+                freeRow(tables[k], 1);
+            }
+
+            if(shown == 0) fprintf(stdout, "  (sin tablas)\n");
+            fprintf(stdout, "\n");
+        }
+
+        mysql_close(node);
+    }
+
+    for(size_t i = 0; i < stores.size(); i++) {
+        freeRow(stores[i], 2);
+    }
+}
+
+// Copia la estructura (sin datos) de las tablas de usuario de src a dst.
+int copyStructure(MYSQL *src, MYSQL *dst, std::string &err) {
+    std::vector<char **> tables;
+
+    if(queryRows(src, "SELECT table_name FROM information_schema.tables \
+                        WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' \
+                        ORDER BY table_name", NULL, 0, 1, tables, err) != 0) {
+        return 1;
+    }
+
+    std::vector<std::string> names;
+
+    for(size_t i = 0; i < tables.size(); i++) {
+        if(!reservedTable(tables[i][0])) names.push_back(tables[i][0]);
+        freeRow(tables[i], 1);
+    }
+
+    // Las tablas pueden tener llaves foraneas entre si: se desactiva la revision en esta conexion
+    if(mysql_query(dst, "SET FOREIGN_KEY_CHECKS = 0") != 0) {
+        err = mysql_error(dst);
+        return 1;
+    }
+
+    for(size_t i = 0; i < names.size(); i++) {
+        std::string show = "SHOW CREATE TABLE " + quoteIdent(names[i].c_str());
+        char **row = NULL;
+
+        if(queryRow(src, show.c_str(), NULL, 0, 2, &row, err) != 0) {
+            return 1;
+        }
+
+        if(row == NULL) {
+            err = "No se pudo leer la estructura de la tabla " + names[i] + ".";
+            return 1;
+        }
+
+        std::string create = row[1];   // row[0] = nombre, row[1] = el CREATE TABLE completo
+        freeRow(row, 2);
+
+        if(create.compare(0, 13, "CREATE TABLE ") != 0) {
+            err = "Estructura inesperada en la tabla " + names[i] + ".";
+            return 1;
+        }
+
+        create.insert(13, "IF NOT EXISTS ");
+
+        if(mysql_query(dst, create.c_str()) != 0) {
+            err = std::string("Tabla ") + names[i] + ": " + mysql_error(dst);
+            return 1;
+        }
+    }
+
+    return 0;
 }
