@@ -27,6 +27,7 @@ void finish_with_error(MYSQL *conn);    // Para mostrar mensajes de error
 
 int execParams(MYSQL *conn, const char *sql, const char **params, int n, std::string &err);
 
+// Para recuperar filas
 int queryRows(MYSQL *conn, const char *sql, const char **params, int n, int ncols, std::vector<char **> &rows, std::string &err);
 int queryRow(MYSQL *conn, const char *sql, const char **params, int n, int ncols, char ***row, std::string &err);
 void freeRow(char **row, int ncols);
@@ -41,7 +42,15 @@ void updateClient(Client *c, MYSQL *conn);
 
 Client *getClient(char *rfc, MYSQL *conn);
 
-int newTable(char *q, MYSQL *conn);
+// Para nueva tabla
+bool validIdentifier(const char *s);
+int newTable(const char *name, const char *columns, MYSQL *conn);
+
+// Para agregar registro
+int getColumns(MYSQL *conn, const char *table, std::vector<char **> &cols, std::string &err);
+int insertRow(MYSQL *conn, const char *table, const std::vector<std::string> &names, const std::vector<const char *> &values, std::string &err);
+
+void listRows(MYSQL *conn, const char *table);
 
 void showAllClients(MYSQL *conn);
 

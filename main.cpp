@@ -18,14 +18,12 @@ int main(int argn, char* args[])
         return 1;
     }
 
-    char query[1000];
-
     const char* actualHost     = args[1];
     const char* actualDatabase = args[2];
 
     const char* mainStoreHost = args[3];
     const char* mainStoreDB  = args[4];
-     
+
     Client *c = NULL;
 
     DBConfig actualStore;
@@ -49,6 +47,8 @@ int main(int argn, char* args[])
         fprintf(stdout, "3. Buscar cliente\n");
         fprintf(stdout, "4. Nueva tabla distribuida\n");
         fprintf(stdout, "5. Nueva tienda\n");
+        fprintf(stdout, "6. Agregar registro a una tabla\n");
+        fprintf(stdout, "7. Ver registros de una tabla\n");
         fprintf(stdout, "0. Salir\n");
         fprintf(stdout, ">>> ");
         fflush(stdout);
@@ -58,11 +58,13 @@ int main(int argn, char* args[])
         getchar();
 
         switch(op) {
-            case 0:
+            case 0: {
                 fprintf(stdout, "Bye :D\n");
                 mysql_close(conn);
                 return 0;
-            case 1:
+            }
+
+            case 1: {
                 c = new Client;
                 c->client = new char*[4];
                 c->addr   = new char*[4];
@@ -125,8 +127,9 @@ int main(int argn, char* args[])
                 c = NULL;
 
                 break;
-            
-            case 2:
+            }
+
+            case 2: {
                 clearScreen();
                 fprintf(stdout, "ACTUALIZANDO DATOS DEL CLIENTE\n\n");
 
@@ -203,13 +206,14 @@ int main(int argn, char* args[])
                 delete[] c->addr;
                 delete c;
                 c = NULL;
- 
+
                 break;
-            
-            case 3:
+            }
+
+            case 3: {
                 clearScreen(); 
                 fprintf(stdout, "BUSCAR CLIENTES\n\n");
-               
+
                 char yn;
                 fprintf(stdout, "Mostrar todos los clientes y/n: ");
                 fscanf(stdin, "%c", &yn); getchar();
@@ -221,33 +225,42 @@ int main(int argn, char* args[])
                 } 
                     
                 break;
-            
-            case 4:
+            }
+
+            case 4: {
                 clearScreen();
                 fprintf(stdout, "CREANDO NUEVA TABLA DISTRIBUIDA\n\n");
+
+                char tname[100];
+                char tcols[900];
+                int failed;
                 
-                fprintf(stdout, "Introduzca solo el nombre de la tabla, sus atributos y el tipo de atributos en formato comando SQL\n");
                 do {
-                    strcpy(query, "CREATE TABLE ");
-                    char temp[900];
+                    fprintf(stdout, "Nombre de la tabla (enter vacío para cancelar): "); fflush(stdout);
+                    fgets(tname, sizeof(tname), stdin);
+                    tname[strcspn(tname, "\n")] = '\0';
 
-                    fprintf(stdout, "$ ");
-                    fgets(temp, sizeof(temp), stdin); 
-                    temp[strcspn(temp, "\n")] = '\0';
+                    if(tname[0] == '\0') break;
 
-                    strcat(query, temp);
-                     
-                } while(newTable(query, conn));
+                    fprintf(stdout, "Columnas en formato SQL (ej: id INT, nombre VARCHAR(50)): "); fflush(stdout);
+                    fgets(tcols, sizeof(tcols), stdin);
+                    tcols[strcspn(tcols, "\n")] = '\0';
+
+                    failed = newTable(tname, tcols, conn);
+                } while(failed);    // Si falló algo lo vuelve a terminar
                 
-                fprintf(stdout, "\nNueva tabla creada correctamente\n");
-                fprintf(stdout, "Presiona enter para volver...");
-                
-                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
-                getchar();
+                if(tname[0] != '\0') {
+                    fprintf(stdout, "\nNueva tabla creada correctamente\n");
+                    fprintf(stdout, "Presiona enter para volver...");
+
+                    int ch; while((ch = getchar()) != '\n' && ch != EOF);
+                    getchar();
+                }
                 
                 break;
-             
-            case 5:
+            }
+
+            case 5: {
                 clearScreen();
                 fprintf(stdout, "AGREGANDO NUEVA TIENDA A LA RED\n\n");
                 
@@ -265,13 +278,102 @@ int main(int argn, char* args[])
                 newStore(host, db, mainStoreHost, mainStoreDB, conn);
                 
                 break;
-            
-            default:
+            }
+
+            case 6: {
+                clearScreen();
+                fprintf(stdout, "AGREGAR REGISTRO A UNA TABLA\n\n");
+
+                char tname[100];
+                std::string err;
+                std::vector<char **> cols;
+
+                fprintf(stdout, "Nombre de la tabla (enter vacío para cancelar): "); fflush(stdout);
+                fgets(tname, sizeof(tname), stdin);
+                tname[strcspn(tname, "\n")] = '\0';
+
+                if(tname[0] == '\0') break;
+
+                // Obtengo las columnas
+                if(getColumns(conn, tname, cols, err) != 0) {
+                    finish_with_message(err.c_str());
+                    break;
+                }
+
+                if(cols.empty()) {
+                    finish_with_message("La tabla no existe.");
+                    break;
+                }
+
+                std::vector<std::string> names;
+                std::vector<std::string> texts;
+                std::vector<bool> isNull;
+
+                fprintf(stdout, "\nIntroduzca los datos del nuevo registro\n");
+
+                //
+                for(size_t i = 0; i < cols.size(); i++) {
+                    bool nullable = strcmp(cols[i][1], "YES") == 0; // Si puede ser nulo
+                    char line[500];
+
+                    fprintf(stdout, "%s (%s)%s", cols[i][0], cols[i][2], nullable ? " [vacío = NULL]" : ""); fflush(stdout);
+                    fgets(line, sizeof(line), stdin);
+                    line[strcspn(line, "\n")] = '\0';
+
+                    names.push_back(cols[i][0]);
+                    texts.push_back(line);
+                    isNull.push_back(nullable && line[0] == '\0');
+                }
+
+                std::vector<const char *> values;
+
+                // Limpio las columnas
+                for(size_t i = 0; i < texts.size(); i++) {
+                    freeRow(cols[i], 3);
+                }
+
+                // Intento agregar el registro
+                if(insertRow(conn, tname, names, values, err) != 0) {
+                    finish_with_message(err.c_str());
+                    break;
+                }
+
+                fprintf(stdout, "\nRegistro agregado correctamente a %s\n", tname);
+                fprintf(stdout, "Presiona enter para volver...");
+
+                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
+                getchar();
+                break;
+            }
+
+            case 7: {
+                clearScreen();
+                fprintf(stdout, "VER REGISTROS DE UNA TABLA\n\n");
+
+                char tname[100];
+
+                fprintf(stdout, "Nombre de la tabla (enter vacío para cancelar): "); fflush(stdout);
+                fgets(tname, sizeof(tname), stdin);
+                tname[strcspn(tname, "\n")] = '\0';
+
+                if(tname[0] == '\0') break;
+
+                listRows(conn, tname);
+
+                fprintf(stdout, "\nPresiona enter para volver...");
+                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
+                getchar();
+
+                break;
+            }
+
+            default: {
                 clearScreen();
                 fprintf(stdout, "Error");
                 getchar();
                 
                 break;
+            }
         }
     }
     

@@ -35,13 +35,22 @@ static MYSQL_STMT *runStmt(MYSQL *conn, const char *sql, const char **params, in
 
     // Configurar los parámetros
     for(int i = 0; i < n; i++) {
-        lengths[i] = strlen(params[i]); // Longitud del parámetro
+        memset(&bind[i], 0, sizeof(MYSQL_BIND));
 
-        memset(&bind[i], 0, sizeof(MYSQL_BIND)); // Inicializar bind con 0's
-        bind[i].buffer_type = MYSQL_TYPE_STRING; // Tipo de dato
-        bind[i].buffer = (void *)params[i];      // Valor del parámetro
-        bind[i].buffer_length = lengths[i];      // Longitud del parámetro
-        bind[i].length = &lengths[i];            // Puntero a la longitud
+        // Parametro NULL se manda NULL de SQL
+        if(params[i] == NULL) {
+            lengths[i] = 0;
+            bind[i].buffer_type = MYSQL_TYPE_NULL;
+            continue;
+        }
+
+        lengths[i] = strlen(params[i]);
+
+        // Configurando parametros
+        bind[i].buffer_type = MYSQL_TYPE_STRING;
+        bind[i].buffer = (void *) params[i];
+        bind[i].buffer_length = lengths[i];
+        bind[i].length = &lengths[i];
     }
 
     // Vincular parámetros y ejecutar statement
@@ -302,8 +311,6 @@ void newStore(const char *host, const char *db, const char* mainStoreHost, const
     getchar();
 }
 
-
-
 void newClient(Client *c, MYSQL *conn) {
     std::string err;    // Variable para almacenar errores
 
@@ -427,7 +434,7 @@ void updateClient(Client *c, MYSQL *conn) {
     
     fprintf(stdout, "\nCliente %s %s %s actualizado correctamente\n", c->client[1], c->client[2], c->client[3]);
     fprintf(stdout, "Presiona enter para volver...");
-   
+
     // Espera a que el usuario presione enter antes de continuar
     int ch; while ((ch = getchar()) != '\n' && ch != EOF);
     getchar();
@@ -475,42 +482,294 @@ Client *getClient(char *rfc, MYSQL *conn) {
     return c;
 }
 
-int newTable(char *q, MYSQL *conn) {
-    char query[1000];
-    MYSQL_RES *result;
-    MYSQL_ROW row;
-    DBConfig store;
-    
-    snprintf(query, sizeof(query), "SELECT * FROM store");
-    
-    if(mysql_query(conn, query) != 0) {
-        finish_with_error(conn);
+// Para validar nombres de tablas
+bool validIdentifier(const char *s) {
+    size_t len = strlen(s);
+
+    // Si el nombre de tabla es de tamaño válido
+    if(len == 0 || len > 64) {
+        return false;
+    }
+
+    // Nombre valido inicia con letra o _, y sigue con letras, numeros o _.
+    for(size_t i = 0; i < len; i++) {
+        bool letter = (s[i] >= 'a' && s[i] <= 'z') || (s[i] >= 'A' && s[i] <= 'Z') || s[i] == '_';
+        bool digit = (s[i] >= '0' && s[i] <= '9');
+
+        // Despues del primer caracter, 
+        if(!letter && !(digit && i > 0)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Crea la tabla en todas las tiendas o en ninguna. 0 exito, 1 fallo
+int newTable(const char *name, const char *columns, MYSQL *conn) {
+    std::string err;
+
+    // Comprobar validez del nombre de tabla
+    if(!validIdentifier(name)) {
+        finish_with_message("Nombre de tabla invalido: solo letras, numeros y _, sin empezar con número (max. 64).");
         return 1;
     }
-    
-    result = mysql_store_result(conn);
 
-    while((row = mysql_fetch_row(result))) {
-        store.host   = row[1];
-        store.user   = mainUser;
-        store.passwd = mainPasswd;
-        store.db     = row[2];
-        conn = initConnection(store);
-        
-        if(mysql_query(conn, q) != 0) {
-            fprintf(stderr, "Error: %s\n", mysql_error(conn));
-            mysql_free_result(result);
-            mysql_close(conn);
+    std::vector<char **> stores;
 
-            return 1;
-        } 
+    // Almacenar conexiones a tiendas en el vector stores
+    if(queryRows(conn, "SELECT store_id, host, db_name FROM store ORDER BY store_id",
+                NULL, 0, 3, stores, err) != 0) {
+        finish_with_message(err.c_str());
+        return 1;
+    }
 
-        mysql_close(conn);
+    // Formando las consultas DDL
+    std::string createSql = std::string("CREATE TABLE `") + name + "` (" + columns + ")";
+    std::string dropSql = std::string("DROP TABLE `") + name + "`";
+
+    // Conexiones a las tiendas donde se creó la tabla (para deshacer)
+    std::vector<MYSQL *> created;
+    std::string failMsg;
+    bool ok = true;
+
+    // Recorriendo tiendas
+    for(size_t i = 0; i < stores.size(); i++) {
+        DBConfig node;
+        node.host = stores[i][1];
+        node.user = mainUser;
+        node.passwd = mainPasswd;
+        node.db = stores[i][2];
+        MYSQL *connNode = initConnection(node);
+
+        if(connNode == NULL) {
+            failMsg = std::string("No se pudo conectar con la tienda ") + stores[i][2];
+            mysql_close(connNode);
+            ok = false;
+            break;
+        }
+
+        // Crea las tablas
+        if(mysql_query(connNode, createSql.c_str()) != 0) {
+            failMsg = std::string("Tienda ") + stores[i][2] + ": " + mysql_error(connNode);
+            mysql_close(connNode);
+            ok = false;
+            break;
+        }
+
+        // Almaceno la conexión
+        created.push_back(connNode);
+    }
+
+    int undoFailed = 0; // Para saber si fallo el drop
+
+    // Recorre las conexiones y si ok = false hace drop y cuenta cuantos drops fallaron
+    for(size_t i = 0; i < created.size(); i++) {
+        if(!ok && mysql_query(created[i], dropSql.c_str()) != 0) {
+            undoFailed++;
+        }
+
+        mysql_close(created[i]);
+    }
+
+    // Limpia las filas de las tiendas
+    for(size_t i = 0; i < stores.size(); i++) {
+        freeRow(stores[i], 3);
+    }
+
+    // Si ok = false (falló algo)
+    if(!ok) {
+        if(undoFailed > 0) {    // Algun drop falló
+            failMsg += "\nAVISO: no se pudo deshacer la tabla en " + std::to_string(undoFailed) + " tienda(s)";
+        }
+
+        finish_with_message(failMsg.c_str());
+        return 1;
     }
 
     return 0;
 }
 
+// Tablas del sistema
+static bool reservedTable(const char *name) {
+    return strcmp(name, "client") == 0 || strcmp(name, "address") == 0 || strcmp(name, "store") == 0;
+}
+
+// Para encerrar un nombre entre comillas invertidas (duplicando las que tenga).
+static std::string quoteIdent(const char *s) {
+    std::string out = "`";
+
+    for(const char *p = s; *p; p++) {
+        if(*p == '`') out += "``";
+        else out += *p;
+    }
+
+    return out + "`";
+}
+
+// Columnas que se pueden llenar a mano en una tabla de la tienda actual (sin
+// las AUTO_INCREMENT ni las generadas). Cada fila de cols trae:
+//   [0] nombre de la columna  [1] "YES"/"NO" (admite NULL)  [2] tipo de dato
+// Si la tabla no existe, cols queda vacio. Devuelve 0 sin error, 1 con error.
+int getColumns(MYSQL *conn, const char *table, std::vector<char **> &cols, std::string &err) {
+    cols.clear();
+
+    // Validar nombre de tabla
+    if(!validIdentifier(table)) {
+        err = "Nombre de tabla invalido.";
+        return 1;
+    }
+
+    // Comprobar si el nombre no está reservado
+    if(reservedTable(table)) {
+        err = "La tabla es del sistema.";
+        return 1;
+    }
+
+    // Parametros para la nueva tabla
+    const char *params[] = { table };
+
+    // Almaceno las columnas y sus características
+    return queryRows(conn,
+                    "SELECT COLUMN_NAME, IS_NULLABLE, DATA_TYPE FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? "
+                    "AND EXTRA NOT LIKE '%auto_increment%' AND EXTRA NOT LIKE '%GENERATED%' "
+                    "ORDER BY ORDINAL_POSITION",
+                    params, 1, 3, cols, err);
+}
+
+// Para insertar fila; 0 exito, 1 fallo
+int insertRow(MYSQL *conn, const char *table, const std::vector<std::string> &names, const std::vector<const char *> &values, std::string &err) {
+    if(!validIdentifier(table) || reservedTable(table)) {
+        err = "Tabla no permitida.";
+        return 1;
+    }
+
+    // Confirma que el número de columnas y de valores a introducir sea igual
+    if(names.size() != values.size()) {
+        err = "Numero de columnas y de valores distinto.";
+        return 1;
+    }
+
+    std::string cols;
+    std::string marks;
+
+    // Armo la query para la nueva tabla
+    for(size_t i = 0; i < names.size(); i++) {
+        if(i > 0) {
+            cols += ", ";
+            marks += ", ";
+        }
+
+        cols += quoteIdent(names[i].c_str());
+        marks += "?";
+    }
+
+    std::string sql = "INSERT INTO " + quoteIdent(table) + " (" + cols + ") VALUES (" + marks + ")";
+
+    std::vector<const char *> params(values);
+
+    return execParams(conn, sql.c_str(), params.data(), (int) params.size(), err);
+}
+
+void listRows(MYSQL *conn, const char* table) {
+    std::string err;
+
+    if(!validIdentifier(table)) {
+        finish_with_message("Nombre de tabla invalido.");
+        return;
+    }
+
+    std::vector<char **> stores;
+
+    // Recuperando conexiones a las tiendas
+    if(queryRows(conn, "SELECT store_id, host, db_name FROM store ORDER BY store_id",
+                NULL, 0, 3, stores, err) != 0) {
+        finish_with_message(err.c_str());
+        return;
+    }
+
+    std::string selectSql = "SELECT * FROM " + quoteIdent(table) + " LIMIT 100";
+
+    for(size_t s = 0; s < stores.size(); s++) {
+        fprintf(stdout, "\n---- TIENDA: %s ----\n", stores[s][2]);
+
+        DBConfig node;
+        node.host = stores[s][1];
+        node.user = mainUser;
+        node.passwd = mainPasswd;
+        node.db = stores[s][2];
+        MYSQL *connNode = initConnection(node);
+
+        if(connNode == NULL) {
+            fprintf(stdout, "(no se pudo conectar con esta tienda)\n");
+            continue;
+        }
+
+        const char *params[] = { table };
+        std::vector<char **> cols;
+
+        // Recupero el nombre de las columnas
+        if(queryRows(connNode, "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION",
+                    params, 1, 1, cols, err) != 0) {
+            fprintf(stdout, "Error: %s\n", err.c_str());
+            mysql_close(connNode);
+            continue;
+        }
+
+        if(cols.empty()) {
+            fprintf(stdout, "(la tabla no existe)\n");
+            mysql_close(connNode);
+            continue;
+        }
+
+        int ncols = (int) cols.size();
+
+        // 1. Al inicio los nombres de las columnas
+        for(int i = 0; i < ncols; i++) {
+            fprintf(stdout, "%s%s", i > 0 ? " | " : "", cols[i][0]);
+        }
+
+        fprintf(stdout, "\n----------------------------\n");
+
+        for(int i = 0; i < ncols; i++) {
+            freeRow(cols[i], 1);
+        }
+
+        // 2. Muestro los registros
+        std::vector<char **> rows;
+
+        // Recuperando registros de la tabla
+        if(queryRows(connNode, selectSql.c_str(), NULL, 0, ncols, rows, err) != 0) {
+            fprintf(stdout, "Error: %s\n", err.c_str());
+            mysql_close(connNode);
+            continue;
+        }
+
+        if(rows.empty()) {
+            fprintf(stdout, "(sin registros)\n");
+        }
+
+        // Imprimiendo
+        for(size_t r = 0; r < rows.size(); r++) {
+            for(int i = 0; i < ncols; i++) {
+                fprintf(stdout, "%s%s", i > 0 ? " | " : "", rows[r][i]);
+            }
+
+            fprintf(stdout, "\n");
+            freeRow(rows[r], ncols);
+        }
+
+        mysql_close(connNode);
+    }
+
+    for(size_t s = 0; s < stores.size(); s++) {
+        freeRow(stores[s], 3);
+    }
+}
+
+// Lista todos los clientes
 static void listClients(MYSQL *conn, const char *name, const char *rfc) {
     // Construir la consulta SQL para buscar clientes por nombre y RFC
     if(mysql_query(conn, "SELECT * FROM store") != 0) {
