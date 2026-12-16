@@ -55,6 +55,7 @@ int main(int argn, char* args[])
         fprintf(stdout, "5. Nueva tienda\n");
         fprintf(stdout, "6. Agregar registro a una tabla\n");
         fprintf(stdout, "7. Ver registros de una tabla\n");
+        fprintf(stdout, "8. Transferir cliente a otra tienda\n");
         fprintf(stdout, "0. Salir\n");
         fprintf(stdout, ">>> ");
         fflush(stdout);
