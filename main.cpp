@@ -56,6 +56,7 @@ int main(int argn, char* args[])
         fprintf(stdout, "6. Agregar registro a una tabla\n");
         fprintf(stdout, "7. Ver registros de una tabla\n");
         fprintf(stdout, "8. Transferir cliente a otra tienda\n");
+        fprintf(stdout, "9. Ver todas las tablas\n");
         fprintf(stdout, "0. Salir\n");
         fprintf(stdout, ">>> ");
         fflush(stdout);
@@ -425,6 +426,19 @@ int main(int argn, char* args[])
                     finish_with_message(err.c_str());
                 }
 
+                break;
+            }
+
+            case 9: {
+                clearScreen();
+                fprintf(stdout, "TABLAS DE CADA TIENDA\n\n");
+
+                listTables(conn);
+
+                fprintf(stdout, "Presiona enter para volver...");
+    
+                int ch; while ((ch = getchar()) != '\n' && ch != EOF);
+                getchar();
                 break;
             }
 
