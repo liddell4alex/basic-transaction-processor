@@ -3,8 +3,9 @@
 
 #include <mysql/mysql.h>
 #include <cstdio>
-#include <string>
 #include <cstdlib>
+#include <vector>
+#include <string>
 
 inline const char* mainUser = "ddbs";
 inline const char* mainPasswd = "";
@@ -26,6 +27,7 @@ void finish_with_error(MYSQL *conn);    // Para mostrar mensajes de error
 
 int execParams(MYSQL *conn, const char *sql, const char **params, int n, std::string &err);
 
+int queryRows(MYSQL *conn, const char *sql, const char **params, int n, int ncols, std::vector<char **> &rows, std::string &err);
 int queryRow(MYSQL *conn, const char *sql, const char **params, int n, int ncols, char ***row, std::string &err);
 void freeRow(char **row, int ncols);
 
