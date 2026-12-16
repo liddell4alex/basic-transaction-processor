@@ -1,6 +1,6 @@
 CXX = g++
 CXXFLAGS = -Wall -I./include -I/usr/include/mysql/
-SOURCE = ./src/dbInteractions.c ./src/initConnection.c ./src/twoPhase.c main.cpp
+SOURCE = ./src/dbInteractions.cpp ./src/initConnection.cpp ./src/twoPhase.cpp main.cpp
 TARGET = ./build/ddbs
 LDLIBS = -lmariadb
 
