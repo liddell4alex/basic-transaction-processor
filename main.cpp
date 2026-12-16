@@ -371,6 +371,56 @@ int main(int argn, char* args[])
                 break;
             }
 
+            case 8: {
+                clearScreen();
+                fprintf(stdout, "TRANSFERIR CLIENTE A OTRA TIENDA\n\n");
+
+                std::string err;
+                std::vector<char **> stores;
+
+                if(queryRows(conn, "SELECT host, db_name FROM store ORDER BY store_id",
+                                NULL, 0, 2, stores, err) != 0) {
+                    finish_with_message(err.c_str());
+                    break;
+                }
+
+                fprintf(stdout, "Tiendas de la red:\n");
+
+                for(size_t i = 0; i < stores.size(); i++) {
+                    fprintf(stdout, "  - %s%s\n", stores[i][1], strcmp(stores[i][1], actualDatabase) == 0 ? " (esta tienda)" : "");
+                    freeRow(stores[i], 2);
+                }
+
+                char trfc[20];
+                char dest[100];
+
+                fprintf(stdout, "\nRFC del cliente a transferir (enter vacío para cancelar): "); fflush(stdout);
+                fgets(trfc, sizeof(trfc), stdin);
+                trfc[strcspn(trfc, "\n")] = '\0';
+
+                if(trfc[0] == '\0') break;
+
+                fprintf(stdout, "Tienda de destino: "); fflush(stdout);
+                fgets(dest, sizeof(dest), stdin);
+                dest[strcspn(dest, "\n")] = '\0';
+
+                int rc = transferClient(conn, actualDatabase, dest, trfc, err);
+
+                if(rc == 0) {
+                    fprintf(stdout, "\nCliente %s transferido de %s a %s correctamente\n", trfc, actualDatabase, dest);
+                    fprintf(stdout, "Presiona enter para volver...");
+
+                    int ch; while ((ch = getchar()) != '\n' && ch != EOF);
+                    getchar();
+                } else if(rc == 1) {
+                    finish_with_message(("Transferencia cancelada, no se modificó nada: " + err).c_str());
+                } else {
+                    finish_with_message(err.c_str());
+                }
+
+                break;
+            }
+
             default: {
                 clearScreen();
                 fprintf(stdout, "Error");
